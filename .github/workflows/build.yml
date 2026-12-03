@@ -33,9 +33,11 @@ jobs:
           git clone --branch "${OPENWRT_VERSION}" --single-branch --depth=1 \
             https://git.openwrt.org/openwrt/openwrt.git "${OPENWRT_DIR}"
 
-      - name: Update and install feeds
+      - name: Add PassWall feeds and update/install feeds
         working-directory: ${{ env.OPENWRT_DIR }}
         run: |
+          echo 'src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main' >> feeds.conf.default
+          echo 'src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main' >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -54,6 +56,9 @@ jobs:
 
           echo '=== WAX206 image recipe check ==='
           sed -n '/define Device\/netgear_wax206/,/endef/p' target/linux/mediatek/image/mt7622.mk
+
+          echo '=== Package selection check ==='
+          grep -E '^CONFIG_PACKAGE_(luci-app-passwall2|xray-core|sing-box|dnsmasq-full|kmod-nft-tproxy|kmod-nft-socket|kmod-tun|kmod-inet-diag|kmod-netlink-diag|kmod-nfnetlink-queue|kmod-nft-queue|kmod-nf-conntrack-netlink)=y' .config || echo 'WARNING: some PassWall/kmod options missing from .config'
 
       - name: Compile firmware
         working-directory: ${{ env.OPENWRT_DIR }}
@@ -87,4 +92,26 @@ jobs:
         with:
           name: wax206-openwrt-25.12.5-full256
           path: release/
+          if-no-files-found: error
+
+      - name: Collect package repo, kmods and ImageBuilder
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          mkdir -p ../release-repo
+          cp -r bin/targets/mediatek/mt7622/packages ../release-repo/packages
+          if [ -d bin/targets/mediatek/mt7622/kmods ]; then
+            cp -r bin/targets/mediatek/mt7622/kmods ../release-repo/kmods
+          fi
+          IB="$(find bin/targets/mediatek/mt7622 -maxdepth 1 -type f -name 'openwrt-imagebuilder-*' | head -n1)"
+          if [ -n "${IB}" ]; then
+            cp "${IB}" ../release-repo/
+            echo "ImageBuilder: ${IB}"
+          fi
+          du -sh ../release-repo/*
+
+      - name: Upload package repo artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wax206-packages-kmods-imagebuilder
+          path: release-repo/
           if-no-files-found: error
