@@ -2,8 +2,6 @@ name: Build WAX206 OpenWrt 256M
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -40,6 +38,15 @@ jobs:
           echo 'src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main' >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+
+      - name: Relax Go toolchain pin for PassWall packages
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          # v25.12.5 ships go 1.26.4 and forces GOTOOLCHAIN=local.
+          # xray-core (go 1.27) and v2ray-plugin (go 1.26.11) need newer toolchains.
+          # With GOTOOLCHAIN=auto go downloads the required toolchain via GOPROXY.
+          sed -i 's/GOTOOLCHAIN=local/GOTOOLCHAIN=auto/g' feeds/packages/lang/golang/golang-package.mk
+          grep -n 'GOTOOLCHAIN' feeds/packages/lang/golang/golang-package.mk
 
       - name: Apply WAX206 full-NAND layout patch
         run: |
